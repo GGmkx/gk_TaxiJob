@@ -4,7 +4,7 @@ lua54 'yes'
 name 'gk_TaxiJob'
 author 'gk_Reon'
 description 'Taxi job with a server-side fare meter for QBCore / QBox'
-version '1.0.0'
+version '1.0.1'
 
 shared_scripts {
   '@ox_lib/init.lua',

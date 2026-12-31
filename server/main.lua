@@ -2,6 +2,7 @@
 -- Clients only send an action name, a passenger id or a payment method.
 local EV = 'gk_TaxiJob:cl:'
 local TICK = 1000
+local MAX_BILLS = 3   -- unpaid bills per passenger and meter, so a driver cannot keep a dialog on their screen
 
 local drivers = {}    -- [src] = { npc = bool, nextJob = ms, ride = table|nil, meter = table|nil }
 local rentals = {}    -- [vehicle] = owner src, or false when the owner left the server
@@ -92,6 +93,7 @@ local function startMeter(src, veh, ride)
   local m = {
     veh = veh, ride = ride, state = 'running', meters = 0.0, fare = Fare.Calc(0),
     riders = {},   -- [src] = meters driven while that passenger was on board
+    bills = {},    -- [src] = how often that passenger was billed
     viewers = {},  -- everyone who was sent the meter
     last = GetEntityCoords(veh), at = GetGameTimer(),
   }
@@ -159,6 +161,7 @@ local function settle(token, method)
   if not paid then
     if #order > 0 then notify(b.target, L('cannot_pay', Money(b.amount)), 'error') end
     notify(b.driver, L('unpaid', Money(b.amount)), 'error')
+    if b.meter.bills[b.target] >= MAX_BILLS then b.meter.riders[b.target] = nil end
     return
   end
 
@@ -175,6 +178,7 @@ local function sendBill(src, m, target)
   billCount = billCount + 1
   local token, amount = billCount, Fare.Calc(m.riders[target])
   bills[token] = { driver = src, target = target, amount = amount, meter = m }
+  m.bills[target] = (m.bills[target] or 0) + 1
   m.bill, m.state, m.meters, m.fare = token, 'billing', m.riders[target], amount
   TriggerClientEvent(EV .. 'bill', target, token, amount)
   notify(src, L('bill_sent', Money(amount)))
@@ -218,15 +222,24 @@ local function loseRide(src)
   notify(src, L('ride_lost'), 'error')
 end
 
----One meter per vehicle: whoever drives it now takes over. False while a passenger of the other driver is paying.
+---One meter per vehicle: whoever drives it now takes over. Returns the locale key of the reason when that is refused.
 local function takeOver(src, veh)
   for other, o in pairs(drivers) do
-    if other ~= src and o.meter and o.meter.veh == veh then
-      if o.meter.bill then return false end
-      if o.ride then loseRide(other) else endMeter(other) sync(other) end
+    local m = o.meter
+    if other ~= src and m and m.veh == veh then
+      if m.bill then return 'bill_busy' end
+      -- a fare is still open: only a driver who walked away from the taxi loses it, and never to somebody who owes it
+      local near = #(GetEntityCoords(GetPlayerPed(other)) - GetEntityCoords(veh)) < 50.0
+      if m.riders[src] or (near and (o.ride or next(m.riders))) then return 'meter_in_use' end
+      if o.ride then
+        loseRide(other)
+      else
+        endMeter(other)
+        sync(other)
+        notify(other, L('meter_stopped'))
+      end
     end
   end
-  return true
 end
 
 local function completeRide(src, ride)
@@ -324,8 +337,12 @@ local function tickRide(src, d, now)
   elseif ride.phase == 'boarding' then
     if not DoesEntityExist(ride.veh) then return loseRide(src) end
     if GetVehiclePedIsIn(ride.ped, false) == ride.veh then
+      local refused = takeOver(src, ride.veh)
+      if refused then
+        notify(src, L(refused), 'error')
+        return loseRide(src)
+      end
       ride.phase = 'riding'
-      takeOver(src, ride.veh)
       startMeter(src, ride.veh, ride)
       sync(src)
       notify(src, L('go_to_dest'))
@@ -419,7 +436,8 @@ function actions.meter(src, d, finish)
   end
   local veh = taxiOf(src)
   if not veh then return notify(src, L('not_in_taxi'), 'error') end
-  if not takeOver(src, veh) then return notify(src, L('bill_busy'), 'error') end
+  local refused = takeOver(src, veh)
+  if refused then return notify(src, L(refused), 'error') end
   startMeter(src, veh)
   sync(src)
   notify(src, L('meter_started'))

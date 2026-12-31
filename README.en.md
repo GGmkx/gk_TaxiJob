@@ -2,7 +2,7 @@
 
 [日本語](README.md)
 
-Version 1.0.0 / License GPL-3.0
+Version 1.0.1 / License GPL-3.0
 
 A taxi job for QBCore and QBox. Drive NPC customers, or run the meter and bill real players.
 Distance and fare are calculated on the server.
@@ -79,6 +79,8 @@ Billing a player starts when you stop the meter:
 - Stay in the driver's seat.
 - One passenger: billed at once.
 - Several passengers, or an earlier bill left unpaid: choose who to bill, or end without billing.
+- A passenger who does not pay can be billed up to 3 times per ride.
+- While passengers still owe a fare and the previous driver is close by, another driver cannot start the meter in that taxi.
 
 The passenger gets a dialog in the middle of the screen and picks bank or cash. Closing it with Esc counts as the left button, which is the first account in `AutoChargeOrder` (bank by default).
 
@@ -133,7 +135,7 @@ Add one line to the `keys` or `fuel` table in `bridge/vehicle.lua`.
 
 ## 8. Test
 
-A self-check of the fare math. With Lua 5.4 installed, run it from the resource folder:
+A self-check of the fare math. It is not in the release zip. Get the [GitHub repository](https://github.com/GGmkx/gk_TaxiJob) and run it with Lua 5.4:
 
 ```
 lua tests/fare_test.lua

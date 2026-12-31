@@ -56,6 +56,7 @@ Locales.en = {
   no_passenger = 'There is nobody to bill',
   bill_sent = 'Billed %s',
   bill_busy = 'Waiting for the passenger to pay',
+  meter_in_use = 'The previous driver still has an open fare on this taxi and has to stop the meter first',
   auto_charge_notice = 'The meter is running. If you do not choose a payment method, the fare is charged automatically',
   paid_cash = 'You paid %s in cash',
   paid_bank = 'You paid %s from your bank',
